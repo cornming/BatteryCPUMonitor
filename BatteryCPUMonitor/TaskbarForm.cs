@@ -40,6 +40,7 @@ internal sealed class TaskbarForm : Form
     private static readonly float[] FontCandidates = [8.75f, 8.25f, 7.75f, 7.25f, 6.75f];
 
     private readonly Action _showMenu;
+    private readonly Action? _onHover;
     private readonly bool _isWindows11 = WindowChrome.IsWindows11;
 
     private ScreenInfo _target;
@@ -68,9 +69,11 @@ internal sealed class TaskbarForm : Form
     private bool? _widgetsInstalled;
 
     /// <param name="showMenu">使用者在小工具上按右鍵時呼叫。</param>
-    public TaskbarForm(Action showMenu)
+    /// <param name="onHover">滑鼠移入或移動到小工具上時呼叫。</param>
+    public TaskbarForm(Action showMenu, Action? onHover = null)
     {
         _showMenu = showMenu;
+        _onHover = onHover;
 
         Text = "BatteryCPUMonitor";
         AutoScaleMode = AutoScaleMode.None;
@@ -89,6 +92,20 @@ internal sealed class TaskbarForm : Form
 
     /// <summary>目前掛在哪個螢幕（裝置名稱）。還沒掛上時為空字串。</summary>
     public string TargetDevice => _target.DeviceName ?? string.Empty;
+
+    public int CurrentDpi => IsAttached ? GetTaskbarDpi() : DeviceDpi;
+
+    /// <summary>取得小工具在螢幕上的真實座標矩形（因為是子視窗，不能直接用 Bounds）。</summary>
+    public bool TryGetScreenBounds(out Rectangle bounds)
+    {
+        if (!IsAttached)
+        {
+            bounds = Rectangle.Empty;
+            return false;
+        }
+
+        return TryGetRect(Handle, out bounds);
+    }
 
     /// <summary>目前接上的所有螢幕。</summary>
     public static IReadOnlyList<ScreenInfo> Screens() =>
@@ -355,6 +372,24 @@ internal sealed class TaskbarForm : Form
             _cpuHistory,
             _pulseBright,
             BackColor);
+    }
+
+    protected override void OnMouseEnter(EventArgs e)
+    {
+        base.OnMouseEnter(e);
+        if (!_clickThrough)
+        {
+            _onHover?.Invoke();
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!_clickThrough)
+        {
+            _onHover?.Invoke();
+        }
     }
 
     protected override void OnMouseUp(MouseEventArgs e)

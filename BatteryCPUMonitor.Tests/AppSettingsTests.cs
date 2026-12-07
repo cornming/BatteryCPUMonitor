@@ -268,4 +268,20 @@ public class AppSettingsTests : IDisposable
         Assert.Equal(ThemeMode.Dark, loaded.Theme);
         Assert.Equal(new Point(100, 200), loaded.Anchor);
     }
+
+    [Fact]
+    public void 最佔資源程序預設開啟_關閉並存檔後再讀取仍維持關閉()
+    {
+        Assert.True(AppSettings.Load(SettingsPath).ShowTopProcesses);
+
+        new AppSettings { ShowTopProcesses = false }.Save(SettingsPath);
+        AppSettings loaded = AppSettings.Load(SettingsPath);
+
+        Assert.False(loaded.ShowTopProcesses);
+        Assert.False(loaded.Visible.TopProcesses);
+
+        // 舊版設定檔缺少 showTopProcesses 欄位時預設開啟
+        File.WriteAllText(SettingsPath, "{ \"anchorX\": 100, \"anchorY\": 200 }");
+        Assert.True(AppSettings.Load(SettingsPath).ShowTopProcesses);
+    }
 }

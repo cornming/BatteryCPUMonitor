@@ -22,6 +22,8 @@ internal sealed class BarForm : Form
     private const int RefreshMs = 1000;
     private const int MaxTrayTextLength = 63;
     private const int TaskbarRetryMs = 5000;
+    private const int HoverDelayMs = 350;
+    private const int HoverPollMs = 150;
 
     // 啟動後稍等一下再檢查更新，不要跟開機時一堆程式搶資源；之後每 12 小時檢查一次。
     private const int FirstUpdateCheckMs = 15_000;
@@ -52,6 +54,7 @@ internal sealed class BarForm : Form
     private readonly ToolStripMenuItem _showBatteryItem = new("電池");
     private readonly ToolStripMenuItem _showBatteryDetailItem = new("電池詳情（功耗、健康度）");
     private readonly ToolStripMenuItem _showCpuRamItem = new("CPU 與記憶體");
+    private readonly ToolStripMenuItem _showTopProcessesItem = new("最佔資源程序");
     private readonly ToolStripMenuItem _showGpuItem = new("GPU 與顯示記憶體");
     private readonly ToolStripMenuItem _showDiskItem = new("磁碟讀寫");
     private readonly ToolStripMenuItem _showNetworkItem = new("網路速度");
@@ -127,6 +130,10 @@ internal sealed class BarForm : Form
     /// <summary>使用者拖曳後記下的錨點（橫條底邊中點）；沒拖過就是 null，跟著預設位置走。</summary>
     private Point? _userAnchor;
 
+    private ProcessTooltipForm? _processTooltip;
+    private readonly System.Windows.Forms.Timer _hoverWatchTimer = new() { Interval = HoverPollMs };
+    private long _hoverEnteredAt;
+    private bool _hoverActive;
     private bool _dragging;
     private bool _dragMoved;
     private Point _dragStartCursor;
@@ -169,6 +176,7 @@ internal sealed class BarForm : Form
 
         _timer.Interval = FirstRefreshMs;
         _timer.Tick += (_, _) => RefreshMetrics();
+        _hoverWatchTimer.Tick += (_, _) => OnHoverWatchTick();
 
         // 先把視窗建立起來（還不顯示）。嵌入工作列時這個視窗會一直隱藏，
         // 但選單與程式結束的流程都需要它存在。
@@ -200,6 +208,7 @@ internal sealed class BarForm : Form
         // 電池狀態可以立即讀到，先填上；其餘數值以「--」佔位，約 0.3 秒後補上。
         _snapshot = MetricsSnapshot.Empty with { Battery = BatteryReader.Read() };
         ApplyLayout();
+        SyncHoverPolling();
         _timer.Start();
     }
 
@@ -227,6 +236,9 @@ internal sealed class BarForm : Form
         if (disposing)
         {
             SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+            HideProcessTooltip();
+            _hoverWatchTimer.Dispose();
+            _processTooltip?.Dispose();
             _timer.Dispose();
             _updateTimer.Dispose();
             _sensorPromptTimer.Dispose();
@@ -255,6 +267,7 @@ internal sealed class BarForm : Form
         showItems.DropDownItems.Add(_showBatteryItem);
         showItems.DropDownItems.Add(_showBatteryDetailItem);
         showItems.DropDownItems.Add(_showCpuRamItem);
+        showItems.DropDownItems.Add(_showTopProcessesItem);
         showItems.DropDownItems.Add(_showGpuItem);
         showItems.DropDownItems.Add(_showDiskItem);
         showItems.DropDownItems.Add(_showNetworkItem);
@@ -296,6 +309,7 @@ internal sealed class BarForm : Form
         _showBatteryItem.Click += (_, _) => ToggleItem(s => s.ShowBattery = !s.ShowBattery);
         _showBatteryDetailItem.Click += (_, _) => ToggleItem(s => s.ShowBatteryDetail = !s.ShowBatteryDetail);
         _showCpuRamItem.Click += (_, _) => ToggleItem(s => s.ShowCpuRam = !s.ShowCpuRam);
+        _showTopProcessesItem.Click += (_, _) => ToggleItem(s => s.ShowTopProcesses = !s.ShowTopProcesses);
         _showGpuItem.Click += (_, _) => ToggleItem(s => s.ShowGpu = !s.ShowGpu);
         _showDiskItem.Click += (_, _) => ToggleItem(s => s.ShowDisk = !s.ShowDisk);
         _showNetworkItem.Click += (_, _) => ToggleItem(s => s.ShowNetwork = !s.ShowNetwork);
@@ -347,11 +361,13 @@ internal sealed class BarForm : Form
         // 每次開啟選單時才讀取實際狀態，勾選永遠反映現況。
         _menu.Opening += (_, _) =>
         {
+            HideProcessTooltip();
             _showBatteryItem.Checked = _settings.ShowBattery;
             _showBatteryItem.Enabled = _snapshot.Battery.HasBattery;
             _showBatteryDetailItem.Checked = _settings.ShowBatteryDetail;
             _showBatteryDetailItem.Enabled = _snapshot.Battery.HasBattery;
             _showCpuRamItem.Checked = _settings.ShowCpuRam;
+            _showTopProcessesItem.Checked = _settings.ShowTopProcesses;
             _showGpuItem.Checked = _settings.ShowGpu;
             _showGpuItem.Enabled = _collector.HasGpuCounters;
             _showDiskItem.Checked = _settings.ShowDisk;
@@ -491,6 +507,7 @@ internal sealed class BarForm : Form
 
         if (hidden)
         {
+            HideProcessTooltip();
             // 橫條不見了，提醒使用者要從哪裡叫回來。
             _tray.ShowBalloonTip(
                 5000,
@@ -498,6 +515,8 @@ internal sealed class BarForm : Form
                 "程式仍在背景執行。要再顯示，請在系統匣的電池圖示上按右鍵，勾選「顯示橫條」。",
                 ToolTipIcon.Info);
         }
+
+        SyncHoverPolling();
     }
 
     private void SetClickThrough(bool enabled)
@@ -511,6 +530,7 @@ internal sealed class BarForm : Form
 
         if (enabled)
         {
+            HideProcessTooltip();
             Opacity = RestingOpacity;
 
             // 開啟後橫條本身點不到了，提醒使用者之後要從系統匣操作。
@@ -520,6 +540,8 @@ internal sealed class BarForm : Form
                 "橫條不會再擋住滑鼠。要關閉滑鼠穿透或做其他設定，請在系統匣的電池圖示上按右鍵。",
                 ToolTipIcon.Info);
         }
+
+        SyncHoverPolling();
     }
 
     /// <summary>
@@ -601,7 +623,7 @@ internal sealed class BarForm : Form
             return false;
         }
 
-        var taskbar = new TaskbarForm(ShowMenuAtCursor);
+        var taskbar = new TaskbarForm(ShowMenuAtCursor, OnWidgetHoverSignal);
         if (!taskbar.TryAttach(_settings.ClickThrough, _settings.TaskbarMonitor))
         {
             taskbar.Dispose();
@@ -615,6 +637,11 @@ internal sealed class BarForm : Form
 
     private void ReleaseTaskbar()
     {
+        if (_taskbar is not null)
+        {
+            HideProcessTooltip();
+        }
+
         _taskbar?.Dispose();
         _taskbar = null;
     }
@@ -932,6 +959,7 @@ internal sealed class BarForm : Form
     /// <summary>在工作列的小工具上按右鍵時顯示選單。</summary>
     private void ShowMenuAtCursor()
     {
+        HideProcessTooltip();
         // 先把自己設為前景，選單才會在使用者點別處時自動關閉（系統匣圖示的選單也是這樣做）。
         SetForegroundWindow(Handle);
         _menu.Show(Cursor.Position);
@@ -962,7 +990,7 @@ internal sealed class BarForm : Form
         try
         {
             VisibleItems visible = _settings.Visible;
-            MetricsSnapshot snapshot = await Task.Run(() => _collector.Sample(visible));
+            MetricsSnapshot snapshot = await Task.Run(() => _collector.Sample(visible, includeTopProcesses: visible.TopProcesses || _hoverActive));
             if (IsDisposed || Disposing)
             {
                 return;
@@ -1049,6 +1077,8 @@ internal sealed class BarForm : Form
 
         if (!showFloating)
         {
+            SyncHoverPolling();
+            UpdateProcessTooltip();
             return;
         }
 
@@ -1089,6 +1119,8 @@ internal sealed class BarForm : Form
         }
 
         Invalidate();
+        SyncHoverPolling();
+        UpdateProcessTooltip();
     }
 
     private void UpdateChrome()
@@ -1164,6 +1196,7 @@ internal sealed class BarForm : Form
     {
         base.OnMouseEnter(e);
         Opacity = HoverOpacity;
+        OnWidgetHoverSignal();
     }
 
     protected override void OnMouseLeave(EventArgs e)
@@ -1183,6 +1216,7 @@ internal sealed class BarForm : Form
             return;
         }
 
+        HideProcessTooltip();
         _dragging = true;
         _dragMoved = false;
         _dragStartCursor = Cursor.Position;
@@ -1194,6 +1228,7 @@ internal sealed class BarForm : Form
         base.OnMouseMove(e);
         if (!_dragging)
         {
+            OnWidgetHoverSignal();
             return;
         }
 
@@ -1252,6 +1287,135 @@ internal sealed class BarForm : Form
         if (!ClientRectangle.Contains(PointToClient(Cursor.Position)))
         {
             Opacity = RestingOpacity;
+        }
+    }
+
+    private bool TryGetActiveAnchorBounds(out Rectangle bounds, out int dpi)
+    {
+        if (_taskbarActive && _taskbar is not null)
+        {
+            dpi = _taskbar.CurrentDpi;
+            return _taskbar.TryGetScreenBounds(out bounds);
+        }
+
+        if (_barVisible && Visible)
+        {
+            bounds = Bounds;
+            dpi = _fontDpi;
+            return true;
+        }
+
+        bounds = Rectangle.Empty;
+        dpi = _fontDpi;
+        return false;
+    }
+
+    private void OnWidgetHoverSignal()
+    {
+        if (_dragging || _settings.BarHidden || _menu.Visible)
+        {
+            return;
+        }
+
+        if (_hoverEnteredAt == 0)
+        {
+            _hoverEnteredAt = Environment.TickCount64;
+        }
+
+        _hoverActive = true;
+        if (!_hoverWatchTimer.Enabled)
+        {
+            _hoverWatchTimer.Start();
+        }
+    }
+
+    private void SyncHoverPolling()
+    {
+        if (_settings.ClickThrough && !_settings.BarHidden)
+        {
+            if (!_hoverWatchTimer.Enabled)
+            {
+                _hoverWatchTimer.Start();
+            }
+        }
+        else if (!_hoverActive && _processTooltip is not { Visible: true })
+        {
+            _hoverWatchTimer.Stop();
+        }
+    }
+
+    private void OnHoverWatchTick()
+    {
+        bool canHover = !_dragging
+            && !_settings.BarHidden
+            && !_menu.Visible
+            && TryGetActiveAnchorBounds(out Rectangle anchor, out _)
+            && anchor.Contains(Cursor.Position);
+
+        if (!canHover)
+        {
+            _hoverEnteredAt = 0;
+            _hoverActive = false;
+            _processTooltip?.HideTooltip();
+            if (!_settings.ClickThrough || _settings.BarHidden)
+            {
+                _hoverWatchTimer.Stop();
+            }
+
+            return;
+        }
+
+        long now = Environment.TickCount64;
+        if (_hoverEnteredAt == 0)
+        {
+            _hoverEnteredAt = now;
+        }
+
+        _hoverActive = true;
+        if (_processTooltip is not { Visible: true } && now - _hoverEnteredAt >= HoverDelayMs)
+        {
+            ShowOrRefreshProcessTooltip();
+        }
+    }
+
+    private void UpdateProcessTooltip()
+    {
+        if (_settings.BarHidden || _menu.Visible)
+        {
+            HideProcessTooltip();
+            return;
+        }
+
+        if (_processTooltip is { Visible: true })
+        {
+            ShowOrRefreshProcessTooltip();
+        }
+    }
+
+    private void ShowOrRefreshProcessTooltip()
+    {
+        if (!TryGetActiveAnchorBounds(out Rectangle anchor, out int dpi))
+        {
+            HideProcessTooltip();
+            return;
+        }
+
+        ThemePalette palette = _taskbarActive
+            ? BarTheme.ForFloating(ThemeModes.ResolveLight(_settings.Theme, WindowChrome.IsSystemTaskbarLight()))
+            : _palette;
+        ProcessTooltipModel model = ProcessTooltipContent.Build(_snapshot, _taskbarActive, _settings.ClickThrough);
+        _processTooltip ??= new ProcessTooltipForm();
+        _processTooltip.ShowOrUpdate(model, anchor, palette, _settings.VisualStyle, dpi);
+    }
+
+    private void HideProcessTooltip()
+    {
+        _hoverEnteredAt = 0;
+        _hoverActive = false;
+        _processTooltip?.HideTooltip();
+        if (!_settings.ClickThrough || _settings.BarHidden)
+        {
+            _hoverWatchTimer.Stop();
         }
     }
 

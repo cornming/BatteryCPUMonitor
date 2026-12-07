@@ -223,7 +223,7 @@ internal static class BarRenderer
         _ => Scale(9, dpi),
     };
 
-    private static void DrawMicroGrid(Graphics g, Size size, Color gridColor, int step)
+    internal static void DrawMicroGrid(Graphics g, Size size, Color gridColor, int step)
     {
         if (step < 4)
         {
@@ -242,7 +242,7 @@ internal static class BarRenderer
         }
     }
 
-    private static void DrawOuterBorder(Graphics g, Size size, Color borderColor, int cornerRadius)
+    internal static void DrawOuterBorder(Graphics g, Size size, Color borderColor, int cornerRadius)
     {
         SmoothingMode oldMode = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -264,7 +264,7 @@ internal static class BarRenderer
         }
     }
 
-    private static void DrawCornerBrackets(Graphics g, Size size, Color accentColor, int dpi)
+    internal static void DrawCornerBrackets(Graphics g, Size size, Color accentColor, int dpi)
     {
         int arm = Math.Max(4, Scale(5, dpi));
         int inset = Scale(2, dpi);
@@ -683,7 +683,7 @@ internal static class BarRenderer
         }
     }
 
-    private static void DrawSmoothMicroMeter(Graphics g, Rectangle rect, double ratio, Color fillColor, Color trackColor, bool isTaskbar)
+    internal static void DrawSmoothMicroMeter(Graphics g, Rectangle rect, double ratio, Color fillColor, Color trackColor, bool isTaskbar)
     {
         int fillWidth = Math.Clamp((int)Math.Round(rect.Width * ratio, MidpointRounding.AwayFromZero), ratio > 0 ? 2 : 0, rect.Width);
 
@@ -728,7 +728,7 @@ internal static class BarRenderer
         }
     }
 
-    private static void DrawSegmentedLedMeter(Graphics g, Rectangle rect, double ratio, Color fillColor, Color trackColor, int dpi)
+    internal static void DrawSegmentedLedMeter(Graphics g, Rectangle rect, double ratio, Color fillColor, Color trackColor, int dpi)
     {
         const int segments = 8;
         int gap = Math.Max(1, Scale(1, dpi));
@@ -748,7 +748,7 @@ internal static class BarRenderer
         }
     }
 
-    private static GraphicsPath CreateRoundedRectPath(RectangleF bounds, float radius)
+    internal static GraphicsPath CreateRoundedRectPath(RectangleF bounds, float radius)
     {
         var path = new GraphicsPath();
         float d = Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height));
@@ -776,7 +776,7 @@ internal static class BarRenderer
     /// 浮動模式使用 GDI+ ClearType 直接疊畫在漸層與細微格線上，深淺主題都不留色塊或黑邊；
     /// 工作列模式（LWA_COLORKEY）必須透過 GDI 並傳入色鍵底色，確保文字邊緣不產生雜邊。
     /// </summary>
-    private static void DrawText(Graphics g, string text, Font font, Point position, Color foreColor, Color? opaqueBackColor)
+    internal static void DrawText(Graphics g, string text, Font font, Point position, Color foreColor, Color? opaqueBackColor)
     {
         if (opaqueBackColor is Color backColor)
         {
@@ -798,5 +798,5 @@ internal static class BarRenderer
         }
     }
 
-    private static int Scale(int px, int dpi) => (int)Math.Round(px * dpi / 96.0, MidpointRounding.AwayFromZero);
+    internal static int Scale(int px, int dpi) => (int)Math.Round(px * dpi / 96.0, MidpointRounding.AwayFromZero);
 }

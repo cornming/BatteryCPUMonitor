@@ -14,7 +14,8 @@ internal readonly record struct MetricsSnapshot(
     double? GpuMemoryBytes = null,
     BatteryDetail? BatteryDetail = null,
     double? CpuClockMHz = null,
-    SensorValues? Sensors = null)
+    SensorValues? Sensors = null,
+    TopProcessesSnapshot? TopProcesses = null)
 {
     public static MetricsSnapshot Empty => default;
 }
@@ -49,6 +50,7 @@ internal sealed class MetricsCollector : IDisposable
     private readonly Func<SensorValues?>? _sensors;
     private readonly SystemTimesCpu _cpuFallback = new();
     private readonly NetworkSampler _network = new();
+    private readonly ProcessSampler _processes = new();
 
     // GPU 計數器的資料量大、收集成本較高，放在獨立的查詢裡，沒有要顯示 GPU 時就不收集。
     private readonly PdhQuery? _gpuPdh;
@@ -94,7 +96,8 @@ internal sealed class MetricsCollector : IDisposable
     }
 
     /// <param name="visible">目前要顯示的項目；沒有要顯示的項目會略過較花時間的讀取。</param>
-    public MetricsSnapshot Sample(VisibleItems visible)
+    /// <param name="includeTopProcesses">即使橫條不顯示最佔資源程序欄，仍收集程序排行供懸停提示卡片使用。</param>
+    public MetricsSnapshot Sample(VisibleItems visible, bool includeTopProcesses = false)
     {
         lock (_gate)
         {
@@ -140,11 +143,23 @@ internal sealed class MetricsCollector : IDisposable
             BatteryDetail? batteryDetail = battery.HasBattery && (visible.Battery || visible.BatteryDetail)
                 ? _batteryDetail.Read(battery.IsPluggedIn, battery.IsCharging)
                 : null;
+            MemorySnapshot memory = MemoryReader.ReadSnapshot();
+
+            TopProcessesSnapshot? topProcesses;
+            if (visible.TopProcesses || includeTopProcesses)
+            {
+                topProcesses = _processes.Sample(memory.TotalPhysicalBytes, TimeSpan.FromSeconds(2));
+            }
+            else
+            {
+                _processes.Reset();
+                topProcesses = null;
+            }
 
             return new MetricsSnapshot(
                 battery,
                 CpuUsageModes.Choose(CpuMode, utility: cpu, time: cpuFallback),
-                MemoryReader.ReadUsedPercent(),
+                memory.UsedPercent,
                 diskRead,
                 diskWrite,
                 _network.Sample(),
@@ -152,7 +167,8 @@ internal sealed class MetricsCollector : IDisposable
                 gpuMemory,
                 batteryDetail,
                 clock,
-                _sensors?.Invoke());
+                _sensors?.Invoke(),
+                topProcesses);
         }
     }
 
@@ -164,6 +180,7 @@ internal sealed class MetricsCollector : IDisposable
             _pdh?.Dispose();
             _gpuPdh?.Dispose();
             _batteryDetail.Dispose();
+            _processes.Dispose();
         }
     }
 

@@ -44,6 +44,10 @@ internal static class GridLayout
             BarColumn column = columns[i];
 
             int labelWidth = Math.Max(measureWidth(column.Top.Label), measureWidth(column.Bottom.Label));
+            if (!string.IsNullOrEmpty(column.LabelTemplate))
+            {
+                labelWidth = Math.Max(labelWidth, measureWidth(column.LabelTemplate));
+            }
             int topValueWidth = measureWidth(column.Top.Value);
             int bottomValueWidth = measureWidth(column.Bottom.Value);
             int valueWidth = Math.Max(Math.Max(topValueWidth, bottomValueWidth), measureWidth(column.ValueTemplate));
@@ -94,6 +98,10 @@ internal static class GridLayout
             BarColumn column = columns[i];
 
             int labelWidth = Math.Max(measureLabel(column.Top.Label), measureLabel(column.Bottom.Label));
+            if (!string.IsNullOrEmpty(column.LabelTemplate))
+            {
+                labelWidth = Math.Max(labelWidth, measureLabel(column.LabelTemplate));
+            }
             (string topNum, string topUnit) = ValueDisplay.Split(column.Top.Value);
             (string botNum, string botUnit) = ValueDisplay.Split(column.Bottom.Value);
             (string tplNum, string tplUnit) = ValueDisplay.Split(column.ValueTemplate);

@@ -94,4 +94,20 @@ public class GridLayoutTests
     {
         Assert.Equal(new GridSpacing(paddingX, paddingY, labelGap, columnGap, rowGap), GridSpacing.ForDpi(dpi));
     }
+
+    [Fact]
+    public void 設定標籤範本寬度時_程序名稱長短變化不會讓欄寬跳動()
+    {
+        var shortNames = new BarColumn(new BarCell("a", "10%", Level.Good), new BarCell("b", "200MB", Level.Info), "1023KB", LabelTemplate: "MMMMMMMM");
+        var longNames = new BarColumn(new BarCell("Code", "85%", Level.Critical), new BarCell("chrome", "2.4GB", Level.Info), "1023KB", LabelTemplate: "MMMMMMMM");
+
+        Assert.Equal(
+            GridLayout.Compute([shortNames], Measure, RowHeight, Spacing).Size,
+            GridLayout.Compute([longNames], Measure, RowHeight, Spacing).Size);
+
+        StyledGridMetrics styled = StyledGridMetrics.For(BarVisualStyle.Obsidian, 96, taskbar: false);
+        Assert.Equal(
+            GridLayout.ComputeStyled([shortNames], Measure, Measure, Measure, 14, 16, 13, styled).Size,
+            GridLayout.ComputeStyled([longNames], Measure, Measure, Measure, 14, 16, 13, styled).Size);
+    }
 }

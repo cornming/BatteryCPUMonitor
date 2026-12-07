@@ -53,6 +53,8 @@ internal sealed class AppSettings
 
     public bool ShowCpuRam { get; set; } = true;
 
+    public bool ShowTopProcesses { get; set; } = true;
+
     public bool ShowGpu { get; set; } = true;
 
     public bool ShowDisk { get; set; } = true;
@@ -107,7 +109,7 @@ internal sealed class AppSettings
     [JsonIgnore]
     public VisibleItems Visible => new(
         ShowBattery, ShowBatteryDetail, ShowCpuRam, ShowGpu, ShowDisk, ShowNetwork,
-        ShowTemperature, ShowClock, ShowPower, ShowFans);
+        ShowTemperature, ShowClock, ShowPower, ShowFans, ShowTopProcesses);
 
     /// <summary>使用者拖曳後的錨點（橫條底邊中點）；沒拖過為 null。</summary>
     [JsonIgnore]

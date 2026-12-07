@@ -18,7 +18,8 @@ internal readonly record struct BarColumn(
     BarCell Bottom,
     string ValueTemplate,
     double? TopRatio = null,
-    double? BottomRatio = null);
+    double? BottomRatio = null,
+    string? LabelTemplate = null);
 
 /// <summary>使用者選擇要顯示哪些項目。</summary>
 internal readonly record struct VisibleItems(
@@ -31,9 +32,10 @@ internal readonly record struct VisibleItems(
     bool Temperature = false,
     bool Clock = false,
     bool Power = false,
-    bool Fans = false)
+    bool Fans = false,
+    bool TopProcesses = true)
 {
-    public static VisibleItems All => new(true, true, true, true, true, true, true, true, true, true);
+    public static VisibleItems All => new(true, true, true, true, true, true, true, true, true, true, true);
 
     /// <summary>新安裝時的預設：舊的項目全開，後來加入的感測器項目全關。</summary>
     public static VisibleItems Default => All with { Temperature = false, Clock = false, Power = false, Fans = false };
@@ -49,6 +51,8 @@ internal static class BarContent
     private const string ClockTemplate = "4.2GHz";
     private const string SensorPowerTemplate = "99.9W";
     private const string FanTemplate = "9999rpm";
+    private const int MaxBarProcessNameLength = 10;
+    private const string ProcessLabelTemplate = "CodeEditor";
 
     /// <summary>
     /// 依序產生各欄：電池、電池詳情、CPU／RAM、GPU、磁碟讀寫、網路上下傳。
@@ -80,6 +84,33 @@ internal static class BarContent
         if (visible.CpuRam)
         {
             columns.Add(CpuRamColumn(m));
+        }
+
+        if (visible.TopProcesses
+            && m.TopProcesses is TopProcessesSnapshot top
+            && (top.HighestCpu is not null || top.HighestMemory is not null))
+        {
+            BarCell cpuCell = top.HighestCpu is ProcessUsage cpuProc
+                ? new BarCell(
+                    ProcessNameFormat.Truncate(cpuProc.Name, MaxBarProcessNameLength),
+                    Percent(cpuProc.CpuPercent),
+                    Thresholds.ForCpu(cpuProc.CpuPercent))
+                : new BarCell("CPU", "--", Level.Neutral);
+
+            BarCell memCell = top.HighestMemory is ProcessUsage memProc
+                ? new BarCell(
+                    ProcessNameFormat.Truncate(memProc.Name, MaxBarProcessNameLength),
+                    ByteRate.Format(memProc.MemoryBytes),
+                    Informational(memProc.MemoryBytes))
+                : new BarCell("RAM", "--", Level.Neutral);
+
+            columns.Add(new BarColumn(
+                cpuCell,
+                memCell,
+                RateTemplate,
+                TopRatio: PercentRatio(top.HighestCpu?.CpuPercent),
+                BottomRatio: PercentRatio(top.HighestMemory?.MemoryPercent),
+                LabelTemplate: ProcessLabelTemplate));
         }
 
         if (visible.Gpu && (m.GpuPercent is not null || m.GpuMemoryBytes is not null))
@@ -157,7 +188,7 @@ internal static class BarContent
     /// <summary>頻率、功耗、顯存、風扇這類純資訊讀數不是警示，有數值顯示為資訊色（鋼青藍）、沒有則是灰色。</summary>
     private static Level Informational(double? value) => value is null ? Level.Neutral : Level.Info;
 
-    private static double? PercentRatio(double? percent) =>
+    internal static double? PercentRatio(double? percent) =>
         percent is double value && double.IsFinite(value) ? Math.Clamp(value / 100.0, 0.0, 1.0) : null;
 
     /// <summary>溫度以 30°C–100°C 對應到 0–1 的進度條範圍。</summary>
@@ -212,7 +243,7 @@ internal static class BarContent
             : new BarCell("電源", "電池", level);
     }
 
-    private static string Percent(double? value) =>
+    internal static string Percent(double? value) =>
         value is null
             ? "--"
             : ((int)Math.Round(value.Value, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture) + "%";

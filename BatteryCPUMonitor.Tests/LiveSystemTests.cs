@@ -197,6 +197,8 @@ public class LiveSystemTests(ITestOutputHelper output)
         IntPtr? engines = gpuQuery?.TryAdd(@"\GPU Engine(*)\Utilization Percentage");
         IntPtr? memory = gpuQuery?.TryAdd(@"\GPU Adapter Memory(*)\Dedicated Usage");
         var times = new SystemTimesCpu();
+        using var processes = new ProcessSampler();
+        ulong totalMem = MemoryReader.ReadSnapshot().TotalPhysicalBytes;
 
         double Measure(string name, Action action)
         {
@@ -220,6 +222,7 @@ public class LiveSystemTests(ITestOutputHelper output)
         Measure("電池狀態", () => BatteryReader.Read());
         Measure("記憶體", () => MemoryReader.ReadUsedPercent());
         Measure("GetSystemTimes", () => times.Sample());
+        Measure("程序排行（NtQuerySystemInformation）", () => processes.Sample(totalMem));
         output.WriteLine($"GPU 計數器的執行個體數：{gpuQuery?.ReadArray(engines)?.Count}");
     }
 
@@ -298,5 +301,37 @@ public class LiveSystemTests(ITestOutputHelper output)
         NetworkRate? rate = network.Sample();
 
         Assert.True(rate is { UploadBytesPerSecond: >= 0, DownloadBytesPerSecond: >= 0 }, $"網路 = {rate}");
+    }
+
+    [Fact]
+    public void 程序取樣器_第一次取得記憶體排行_第二次取得CPU與記憶體排行()
+    {
+        if (NotWindows) { return; }
+
+        ulong totalMem = MemoryReader.ReadSnapshot().TotalPhysicalBytes;
+        Assert.True(totalMem > 0);
+
+        using var sampler = new ProcessSampler();
+        TopProcessesSnapshot? first = sampler.Sample(totalMem);
+        Assert.NotNull(first);
+        Assert.Empty(first.TopCpu);
+        Assert.NotEmpty(first.TopMemory);
+        Assert.All(first.TopMemory, p =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(p.Name));
+            Assert.True(p.MemoryBytes > 0);
+            Assert.True(p.InstanceCount >= 1);
+        });
+
+        Thread.Sleep(500);
+        TopProcessesSnapshot? second = sampler.Sample(totalMem);
+        Assert.NotNull(second);
+        Assert.NotEmpty(second.TopCpu);
+        Assert.NotEmpty(second.TopMemory);
+        Assert.All(second.TopCpu, p =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(p.Name));
+            Assert.True(p.CpuPercent is >= 0 and <= 100, $"{p.Name} CPU = {p.CpuPercent}");
+        });
     }
 }

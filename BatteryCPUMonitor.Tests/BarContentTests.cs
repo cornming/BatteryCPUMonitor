@@ -418,4 +418,42 @@ public class BarContentTests
     {
         Assert.Equal(expected, BarContent.Duration(seconds));
     }
+
+    [Fact]
+    public void 最佔資源程序欄_接在CPU與RAM之後_過長名稱會截斷()
+    {
+        var snapshot = Snapshot(NoBattery) with
+        {
+            TopProcesses = new TopProcessesSnapshot(
+                TopCpu: [new ProcessUsage("AntigravityServer", 88.2, 500 * (long)MB, 3.0, 2)],
+                TopMemory: [new ProcessUsage("chrome", 4.0, 2.4 * 1024 * (long)MB > 0 ? (long)(2.4 * 1024 * MB) : 0, 15.0, 6)]),
+        };
+
+        var columns = BarContent.Build(snapshot, VisibleItems.All);
+
+        Assert.Equal("CPU", columns[0].Top.Label);
+        Assert.Equal(new BarCell("Antigravi…", "88%", Level.Critical), columns[1].Top);
+        Assert.Equal(new BarCell("chrome", "2.4GB", Level.Info), columns[1].Bottom);
+        Assert.Equal(0.882, columns[1].TopRatio!.Value, precision: 3);
+        Assert.Equal(0.15, columns[1].BottomRatio!.Value, precision: 3);
+        Assert.NotNull(columns[1].LabelTemplate);
+    }
+
+    [Fact]
+    public void 最佔資源程序欄_關閉時不顯示_只有記憶體時上格以減號佔位()
+    {
+        var memOnly = Snapshot(NoBattery) with
+        {
+            TopProcesses = new TopProcessesSnapshot(
+                TopCpu: [],
+                TopMemory: [new ProcessUsage("Code", null, 800 * (long)MB, 5.0, 3)]),
+        };
+
+        var shown = BarContent.Build(memOnly, VisibleItems.All);
+        Assert.Equal(new BarCell("CPU", "--", Level.Neutral), shown[1].Top);
+        Assert.Equal(new BarCell("Code", "800MB", Level.Info), shown[1].Bottom);
+
+        var hidden = BarContent.Build(memOnly, VisibleItems.All with { TopProcesses = false });
+        Assert.DoesNotContain(hidden, c => c.Bottom.Label == "Code");
+    }
 }
