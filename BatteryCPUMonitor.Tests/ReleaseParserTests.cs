@@ -139,6 +139,7 @@ public class ReleaseParserTests
     [Fact]
     public void 依命名規則組出下載網址()
     {
+        Assert.Equal("https://github.com/cornming/BatteryCPUMonitor", ReleaseSource.RepositoryPage);
         Assert.Equal(DownloadUrl(LiteName()), ReleaseSource.AssetUrl(Tag, AppVariant.Lite).AbsoluteUri);
         Assert.Equal(DownloadUrl(StandaloneName()), ReleaseSource.AssetUrl(Tag, AppVariant.Standalone).AbsoluteUri);
         Assert.True(ReleaseSource.IsTrustedDownload(ReleaseSource.AssetUrl(Tag, AppVariant.Lite)));

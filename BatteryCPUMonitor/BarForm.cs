@@ -262,6 +262,7 @@ internal sealed class BarForm : Form
     {
         var showItems = new ToolStripMenuItem("顯示項目");
         var resetPosition = new ToolStripMenuItem("重設位置");
+        var openRepo = new ToolStripMenuItem("開啟 GitHub 專案頁面");
         var close = new ToolStripMenuItem("關閉");
 
         showItems.DropDownItems.Add(_showBatteryItem);
@@ -356,6 +357,7 @@ internal sealed class BarForm : Form
             _settings.UpdateWithoutAsking = !_settings.UpdateWithoutAsking;
             _settings.Save(_settingsPath);
         };
+        openRepo.Click += (_, _) => OpenUrl(ReleaseSource.RepositoryPage);
         close.Click += (_, _) => Close();
 
         // 每次開啟選單時才讀取實際狀態，勾選永遠反映現況。
@@ -421,6 +423,7 @@ internal sealed class BarForm : Form
         _menu.Items.Add(_checkUpdateItem);
         _menu.Items.Add(_autoUpdateItem);
         _menu.Items.Add(_askBeforeUpdateItem);
+        _menu.Items.Add(openRepo);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(close);
     }
@@ -851,7 +854,19 @@ internal sealed class BarForm : Form
 
         if (answer == DialogResult.Yes)
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PawnIoDetector.OfficialSite) { UseShellExecute = true })?.Dispose();
+            OpenUrl(PawnIoDetector.OfficialSite);
+        }
+    }
+
+    private void OpenUrl(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _tray.ShowBalloonTip(5000, "無法開啟網頁", ex.Message, ToolTipIcon.Warning);
         }
     }
 

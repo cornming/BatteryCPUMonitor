@@ -16,6 +16,7 @@ internal sealed record LatestRelease(string Tag, Version Version, string Notes, 
 /// <summary>更新來源：這個專案在 GitHub 上的位置。</summary>
 internal static class ReleaseSource
 {
+    public const string RepositoryPage = "https://github.com/cornming/BatteryCPUMonitor";
     public const string DownloadPrefix = "https://github.com/cornming/BatteryCPUMonitor/releases/download/";
     public const string ReleasesPage = "https://github.com/cornming/BatteryCPUMonitor/releases";
 
