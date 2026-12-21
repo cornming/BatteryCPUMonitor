@@ -5,6 +5,13 @@ namespace BatteryCPUMonitor;
 /// <summary>嵌入工作列時的位置計算。所有矩形都是螢幕座標。純計算，不碰畫面。</summary>
 internal static class TaskbarPlacement
 {
+    /// <summary>觸發「小螢幕自動精簡」的工作列邏輯寬度上限（換算為 96 DPI）。</summary>
+    public const int CompactLogicalWidthThreshold = 1600;
+
+    /// <summary>工作列是否應進入精簡模式（只剩單螢幕，或工作列邏輯寬度 ≤ <see cref="CompactLogicalWidthThreshold"/>）。</summary>
+    public static bool ShouldCompact(bool autoCompact, int screenCount, int taskbarLogicalWidth) =>
+        autoCompact && (screenCount <= 1 || (taskbarLogicalWidth > 0 && taskbarLogicalWidth <= CompactLogicalWidthThreshold));
+
     /// <summary>工作列是否為橫式（在螢幕上方或下方）。直式工作列目前不支援嵌入。</summary>
     public static bool IsHorizontal(Rectangle taskbar) => taskbar.Width > 0 && taskbar.Width > taskbar.Height;
 

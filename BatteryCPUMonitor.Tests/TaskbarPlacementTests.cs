@@ -129,4 +129,14 @@ public class TaskbarPlacementTests
 
         Assert.Equal(expected, points);
     }
+
+    [Theory]
+    [InlineData(false, 1, 1536, false)] // 關閉自動精簡
+    [InlineData(true, 1, 2560, true)]   // 單螢幕一律精簡
+    [InlineData(true, 2, 1536, true)]   // 窄工作列（<= 1600）精簡
+    [InlineData(true, 2, 2560, false)]  // 大螢幕（> 1600）完整顯示
+    public void 小螢幕自動精簡的觸發條件(bool autoCompact, int screenCount, int logicalWidth, bool expected)
+    {
+        Assert.Equal(expected, TaskbarPlacement.ShouldCompact(autoCompact, screenCount, logicalWidth));
+    }
 }

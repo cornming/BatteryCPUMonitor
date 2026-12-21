@@ -45,6 +45,7 @@ internal sealed class BarForm : Form
     private readonly ToolStripMenuItem _showBarItem = new("顯示橫條");
     private readonly ToolStripMenuItem _clickThroughItem = new("滑鼠穿透");
     private readonly ToolStripMenuItem _taskbarModeItem = new("嵌入工作列");
+    private readonly ToolStripMenuItem _autoCompactItem = new("小螢幕自動精簡");
     private readonly ToolStripMenuItem _checkUpdateItem = new("檢查更新…");
     private readonly ToolStripMenuItem _autoUpdateItem = new("自動檢查更新");
     private readonly ToolStripMenuItem _askBeforeUpdateItem = new("更新前先詢問我")
@@ -345,6 +346,12 @@ internal sealed class BarForm : Form
                 ChangeTaskbarMode(!_settings.TaskbarMode, screen: null);
             }
         };
+        _autoCompactItem.Click += (_, _) =>
+        {
+            _settings.AutoCompact = !_settings.AutoCompact;
+            _settings.Save(_settingsPath);
+            ApplyLayout();
+        };
         resetPosition.Click += (_, _) => ResetPosition();
         _checkUpdateItem.Click += (_, _) => _ = RunUpdateAsync(interactive: true);
         _autoUpdateItem.Click += (_, _) =>
@@ -394,6 +401,7 @@ internal sealed class BarForm : Form
             _showBarItem.Checked = !_settings.BarHidden;
             _clickThroughItem.Checked = _settings.ClickThrough;
             RefreshTaskbarMenu();
+            _autoCompactItem.Checked = _settings.AutoCompact;
             resetPosition.Enabled = !_taskbarActive && !_settings.BarHidden;
 
             // 開發版，或不是用下載來的 exe 執行（例如用 dotnet 執行）時，不支援自動更新。
@@ -414,6 +422,7 @@ internal sealed class BarForm : Form
         _menu.Items.Add(_appearanceMenu);
         _menu.Items.Add(_cpuModeMenu);
         _menu.Items.Add(_taskbarModeItem);
+        _menu.Items.Add(_autoCompactItem);
         _menu.Items.Add(_sensorsMenu);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_autoStartItem);
@@ -1066,15 +1075,20 @@ internal sealed class BarForm : Form
     /// </summary>
     private void ApplyLayout()
     {
-        IReadOnlyList<BarColumn> columns = BarContent.Build(_snapshot, _settings.Visible);
+        // 隱藏時連工作列上的小工具也撤掉；再顯示時會重新嵌入。
+        bool useTaskbar = !_settings.BarHidden && _settings.TaskbarMode && EnsureTaskbar();
+        bool compact = useTaskbar && TaskbarPlacement.ShouldCompact(
+            _settings.AutoCompact,
+            TaskbarForm.Screens().Count,
+            _taskbar!.CurrentLogicalWidth);
+        VisibleItems displayItems = compact ? _settings.Visible.Compact() : _settings.Visible;
+        IReadOnlyList<BarColumn> columns = BarContent.Build(_snapshot, displayItems, compact);
         _overallLevel = BarTheme.OverallLevel(columns);
         double[] history = _cpuHistory.Snapshot();
 
-        // 隱藏時連工作列上的小工具也撤掉；再顯示時會重新嵌入。
-        bool useTaskbar = !_settings.BarHidden && _settings.TaskbarMode && EnsureTaskbar();
         if (useTaskbar)
         {
-            _taskbar!.UpdateContent(columns, _settings.ClickThrough, _settings.VisualStyle, _settings.Theme, history, _pulseBright);
+            _taskbar!.UpdateContent(columns, _settings.ClickThrough, _settings.VisualStyle, _settings.Theme, history, _pulseBright, compact);
         }
         else
         {

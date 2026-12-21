@@ -39,6 +39,29 @@ internal readonly record struct VisibleItems(
 
     /// <summary>新安裝時的預設：舊的項目全開，後來加入的感測器項目全關。</summary>
     public static VisibleItems Default => All with { Temperature = false, Clock = false, Power = false, Fans = false };
+
+    /// <summary>
+    /// 精簡顯示模式（供單螢幕或窄工作列使用）：只保留使用者已勾選的核心欄位（電量、CPU／RAM、最佔資源程序、GPU），
+    /// 暫時收起次要細節欄；若四個核心欄都沒勾選，維持原本設定避免畫面變空。
+    /// </summary>
+    public VisibleItems Compact()
+    {
+        bool hasCore = Battery || CpuRam || TopProcesses || Gpu;
+        return hasCore
+            ? new VisibleItems(
+                Battery: Battery,
+                BatteryDetail: false,
+                CpuRam: CpuRam,
+                Gpu: Gpu,
+                Disk: false,
+                Network: false,
+                Temperature: false,
+                Clock: false,
+                Power: false,
+                Fans: false,
+                TopProcesses: TopProcesses)
+            : this;
+    }
 }
 
 /// <summary>決定橫條上要顯示的內容。純計算，不碰畫面。</summary>
@@ -53,12 +76,14 @@ internal static class BarContent
     private const string FanTemplate = "9999rpm";
     private const int MaxBarProcessNameLength = 10;
     private const string ProcessLabelTemplate = "CodeEditor";
+    private const int CompactBarProcessNameLength = 7;
+    private const string CompactProcessLabelTemplate = "CodeApp";
 
     /// <summary>
-    /// 依序產生各欄：電池、電池詳情、CPU／RAM、GPU、磁碟讀寫、網路上下傳。
+    /// 依序產生各欄：電池、電池詳情、CPU／RAM、最佔資源程序、GPU、磁碟讀寫、網路上下傳。
     /// 這台電腦沒有的硬體（電池、GPU 計數器）不會有對應的欄；一欄都不剩時至少保留 CPU／RAM。
     /// </summary>
-    public static IReadOnlyList<BarColumn> Build(MetricsSnapshot m, VisibleItems visible)
+    public static IReadOnlyList<BarColumn> Build(MetricsSnapshot m, VisibleItems visible, bool compact = false)
     {
         var columns = new List<BarColumn>(4);
 
@@ -90,16 +115,19 @@ internal static class BarContent
             && m.TopProcesses is TopProcessesSnapshot top
             && (top.HighestCpu is not null || top.HighestMemory is not null))
         {
+            int maxNameLen = compact ? CompactBarProcessNameLength : MaxBarProcessNameLength;
+            string labelTemplate = compact ? CompactProcessLabelTemplate : ProcessLabelTemplate;
+
             BarCell cpuCell = top.HighestCpu is ProcessUsage cpuProc
                 ? new BarCell(
-                    ProcessNameFormat.Truncate(cpuProc.Name, MaxBarProcessNameLength),
+                    ProcessNameFormat.Truncate(cpuProc.Name, maxNameLen),
                     Percent(cpuProc.CpuPercent),
                     Thresholds.ForCpu(cpuProc.CpuPercent))
                 : new BarCell("CPU", "--", Level.Neutral);
 
             BarCell memCell = top.HighestMemory is ProcessUsage memProc
                 ? new BarCell(
-                    ProcessNameFormat.Truncate(memProc.Name, MaxBarProcessNameLength),
+                    ProcessNameFormat.Truncate(memProc.Name, maxNameLen),
                     ByteRate.Format(memProc.MemoryBytes),
                     Informational(memProc.MemoryBytes))
                 : new BarCell("RAM", "--", Level.Neutral);
@@ -110,7 +138,7 @@ internal static class BarContent
                 RateTemplate,
                 TopRatio: PercentRatio(top.HighestCpu?.CpuPercent),
                 BottomRatio: PercentRatio(top.HighestMemory?.MemoryPercent),
-                LabelTemplate: ProcessLabelTemplate));
+                LabelTemplate: labelTemplate));
         }
 
         if (visible.Gpu && (m.GpuPercent is not null || m.GpuMemoryBytes is not null))

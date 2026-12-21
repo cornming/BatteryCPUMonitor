@@ -144,6 +144,7 @@ public class WinFormsSmokeTests(ITestOutputHelper output)
             Assert.Contains(items, i => i.Text is { } t && t.Contains("PawnIO", StringComparison.Ordinal));
             Assert.Contains(items, i => i.Text is { } t && t.StartsWith("啟用硬體感測器", StringComparison.Ordinal));
             Assert.Contains(items, i => i.Text == "開啟 GitHub 專案頁面");
+            Assert.Contains(items, i => i.Text == "小螢幕自動精簡");
         });
     }
 

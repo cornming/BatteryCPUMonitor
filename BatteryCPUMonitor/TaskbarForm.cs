@@ -95,6 +95,12 @@ internal sealed class TaskbarForm : Form
 
     public int CurrentDpi => IsAttached ? GetTaskbarDpi() : DeviceDpi;
 
+    /// <summary>目前掛載工作列容器的邏輯寬度（換算為 96 DPI）；尚未掛上時為 0。</summary>
+    public int CurrentLogicalWidth =>
+        IsAttached && TryGetRect(_container, out Rectangle container)
+            ? (int)Math.Round(container.Width * 96.0 / Math.Max(96, GetTaskbarDpi()), MidpointRounding.AwayFromZero)
+            : 0;
+
     /// <summary>取得小工具在螢幕上的真實座標矩形（因為是子視窗，不能直接用 Bounds）。</summary>
     public bool TryGetScreenBounds(out Rectangle bounds)
     {
@@ -237,7 +243,8 @@ internal sealed class TaskbarForm : Form
         BarVisualStyle style = BarVisualStyle.Obsidian,
         ThemeMode themeMode = ThemeMode.System,
         IReadOnlyList<double>? cpuHistory = null,
-        bool pulseBright = true)
+        bool pulseBright = true,
+        bool compact = false)
     {
         if (!IsAttached || !TryGetRect(_container, out Rectangle container))
         {
@@ -258,6 +265,11 @@ internal sealed class TaskbarForm : Form
         EnsureFonts(dpi, container.Height, style, useCapsule);
 
         StyledGridMetrics metrics = StyledGridMetrics.For(style, dpi, taskbar: true);
+        if (compact)
+        {
+            metrics = metrics.Compact(dpi);
+        }
+
         if (useCapsule)
         {
             metrics = metrics.WithCapsulePadding(dpi);

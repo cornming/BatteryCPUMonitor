@@ -456,4 +456,32 @@ public class BarContentTests
         var hidden = BarContent.Build(memOnly, VisibleItems.All with { TopProcesses = false });
         Assert.DoesNotContain(hidden, c => c.Bottom.Label == "Code");
     }
+
+    [Fact]
+    public void 精簡模式只保留已勾選的核心欄位且縮短程序名稱()
+    {
+        var compactItems = VisibleItems.All.Compact();
+        Assert.True(compactItems.Battery && compactItems.CpuRam && compactItems.TopProcesses && compactItems.Gpu);
+        Assert.False(compactItems.BatteryDetail || compactItems.Disk || compactItems.Network || compactItems.Temperature);
+
+        // 若使用者原本就關掉電池與 GPU，精簡後維持關閉
+        var customCompact = (VisibleItems.All with { Battery = false, Gpu = false }).Compact();
+        Assert.False(customCompact.Battery || customCompact.Gpu);
+        Assert.True(customCompact.CpuRam && customCompact.TopProcesses);
+
+        // 核心欄全關時維持原本設定避免畫面變空
+        var noCore = new VisibleItems(false, false, false, false, true, true, TopProcesses: false);
+        Assert.Equal(noCore, noCore.Compact());
+
+        var snapshot = Snapshot(Battery(82)) with
+        {
+            TopProcesses = new TopProcessesSnapshot(
+                TopCpu: [new ProcessUsage("AntigravityServer", 88.2, 500 * (long)MB, 3.0, 2)],
+                TopMemory: [new ProcessUsage("VisualStudio", 4.0, 1200 * (long)MB, 7.5, 1)]),
+        };
+
+        var columns = BarContent.Build(snapshot, compactItems, compact: true);
+        Assert.Equal(new[] { "電量", "CPU", "Antigr…", "讀取" }.Take(3).ToArray(), columns.Select(c => c.Top.Label).ToArray());
+        Assert.Equal("Visual…", columns[2].Bottom.Label);
+    }
 }

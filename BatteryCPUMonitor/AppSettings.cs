@@ -31,6 +31,9 @@ internal sealed class AppSettings
     /// <summary>嵌入工作列（true）或浮動橫條（false）。</summary>
     public bool TaskbarMode { get; set; }
 
+    /// <summary>在單螢幕或窄工作列上自動精簡欄位與間距（預設開啟）。</summary>
+    public bool AutoCompact { get; set; } = true;
+
     /// <summary>自動檢查更新（預設開啟）。找到新版本時預設先詢問使用者，見 <see cref="UpdateWithoutAsking"/>。</summary>
     public bool AutoUpdate { get; set; } = true;
 

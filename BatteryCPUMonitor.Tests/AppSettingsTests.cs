@@ -284,4 +284,17 @@ public class AppSettingsTests : IDisposable
         File.WriteAllText(SettingsPath, "{ \"anchorX\": 100, \"anchorY\": 200 }");
         Assert.True(AppSettings.Load(SettingsPath).ShowTopProcesses);
     }
+
+    [Fact]
+    public void 小螢幕自動精簡預設開啟_關閉並存檔後再讀取仍維持關閉()
+    {
+        Assert.True(AppSettings.Load(SettingsPath).AutoCompact);
+
+        new AppSettings { AutoCompact = false }.Save(SettingsPath);
+        Assert.False(AppSettings.Load(SettingsPath).AutoCompact);
+
+        // 舊版設定檔缺少 autoCompact 欄位時預設開啟
+        File.WriteAllText(SettingsPath, "{ \"anchorX\": 100, \"anchorY\": 200 }");
+        Assert.True(AppSettings.Load(SettingsPath).AutoCompact);
+    }
 }

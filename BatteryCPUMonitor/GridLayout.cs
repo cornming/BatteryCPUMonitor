@@ -296,6 +296,22 @@ internal readonly record struct StyledGridMetrics(
             PaddingRight = Math.Max(PaddingRight, S(10)),
         };
     }
+
+    /// <summary>工作列精簡模式：收緊欄間距與左右留白，航電矩陣波形區略微縮窄以節省寬度。</summary>
+    public StyledGridMetrics Compact(int dpi)
+    {
+        int S(int px) => (int)Math.Round(px * dpi / 96.0, MidpointRounding.AwayFromZero);
+        int maxHeaderW = S(22);
+        return this with
+        {
+            PaddingLeft = S(3),
+            PaddingRight = S(3),
+            HeaderWidth = HeaderWidth > maxHeaderW ? maxHeaderW : HeaderWidth,
+            HeaderGap = HeaderWidth > 0 ? Math.Min(HeaderGap, S(4)) : 0,
+            LabelGap = S(3),
+            ColumnGap = S(8),
+        };
+    }
 }
 
 internal readonly record struct StyledCellLayout(
